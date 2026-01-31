@@ -1,0 +1,119 @@
+services:
+  postgres:
+    image: postgres:15
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: admin@123
+      POSTGRES_DB: ai_platform_db
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+
+  authservice:
+    build:
+      context: .
+      dockerfile: AuthService/Dockerfile
+    environment:
+      - ASPNETCORE_ENVIRONMENT=Production
+      - ASPNETCORE_URLS=http://+:8080
+      - ConnectionStrings__DefaultConnection=Host=postgres;Port=5432;Database=auth_db;Username=postgres;Password=admin@123
+      - Jwt__Key=supersecretkey123!@#
+      - Jwt__Issuer=AuthService
+      - Jwt__Audience=AuthServiceAudience
+    depends_on:
+      - postgres
+    ports:
+      - "5000:8080"
+
+  resumeservice:
+    build:
+      context: .
+      dockerfile: ResumeService/Dockerfile
+    environment:
+      - ASPNETCORE_ENVIRONMENT=Production
+      - ASPNETCORE_URLS=http://+:8080
+      - ConnectionStrings__DefaultConnection=Host=postgres;Port=5432;Database=resume_db;Username=postgres;Password=admin@123
+      - Storage__Path=/app/storage
+      - KnownSkills__List=python,nodejs,java,c#,javascript,go,php,ruby
+      - Jwt__Key=supersecretkey123!@#
+      - Jwt__Issuer=AuthService
+      - Jwt__Audience=AuthServiceAudience
+    depends_on:
+      - postgres
+    ports:
+      - "5001:8080"
+    volumes:
+      - resume_storage:/app/storage
+
+  jobservice:
+    build:
+      context: .
+      dockerfile: JobService/Dockerfile
+    environment:
+      - ASPNETCORE_ENVIRONMENT=Production
+      - ASPNETCORE_URLS=http://+:8080
+      - ConnectionStrings__DefaultConnection=Host=postgres;Port=5432;Database=job_db;Username=postgres;Password=admin@123
+      - KnownSkills__List=python,nodejs,java,c#,javascript,go,php,ruby
+      - Jwt__Key=supersecretkey123!@#
+      - Jwt__Issuer=AuthService
+      - Jwt__Audience=AuthServiceAudience
+    depends_on:
+      - postgres
+    ports:
+      - "5002:8080"
+
+  matchingservice:
+    build:
+      context: .
+      dockerfile: MatchingService/Dockerfile
+    environment:
+      - ASPNETCORE_ENVIRONMENT=Production
+      - ASPNETCORE_URLS=http://+:8080
+      - ConnectionStrings__DefaultConnection=Host=postgres;Port=5432;Database=matching_db;Username=postgres;Password=admin@123
+      - ResumeService__BaseUrl=http://resumeservice:8080
+      - JobService__BaseUrl=http://jobservice:8080
+      - Jwt__Key=supersecretkey123!@#
+      - Jwt__Issuer=AuthService
+      - Jwt__Audience=AuthServiceAudience
+    depends_on:
+      - postgres
+      - resumeservice
+      - jobservice
+    ports:
+      - "5003:8080"
+
+  skillontologyservice:
+    build:
+      context: .
+      dockerfile: SkillOntologyService/Dockerfile
+    environment:
+      - ASPNETCORE_ENVIRONMENT=Production
+      - ConnectionStrings__DefaultConnection=Host=postgres;Port=5432;Database=skill_ontology_db;Username=postgres;Password=admin@123
+      - Jwt__Key=supersecretkey123!@#
+      - Jwt__Issuer=AuthService
+      - Jwt__Audience=AuthServiceAudience
+    depends_on:
+      - postgres
+    ports:
+      - "5004:8080"
+
+  apigateway:
+    build:
+      context: .
+      dockerfile: ApiGateway/Dockerfile
+    environment:
+      - ASPNETCORE_ENVIRONMENT=Production
+      - ASPNETCORE_URLS=http://+:8080
+    depends_on:
+      - authservice
+      - resumeservice
+      - jobservice
+      - matchingservice
+      - skillontologyservice
+    ports:
+      - "8088:8080"
+
+volumes:
+  postgres_data:
+  resume_storage:
